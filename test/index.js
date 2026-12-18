@@ -429,3 +429,43 @@ tape('tagsObject projects duplicate payment hashes in one pass', (t) => {
   t.same(tagReads, tags.length)
   t.end()
 })
+
+tape('decode rejects a short payment hash', (t) => {
+  const paymentRequest = 'lnbc25m1pvjluezppn3q3t6r0z3h7una2ql6furrla56w3rq4pjy6yrpyunjtvauvntjmssp596lszessc2l29cdhdkgky33crqn7z6m32qmq8jx933hf63jkwrxqp9mr9yflsdcv7zkzs4rnl9peavhercjwrzjnmuvhnypexaf578zsmpkn0t5ak8h502xrn8hk4606ga6k60xwrn2zf5gcj67jgfn6qhqpt2ajjz'
+  t.throws(() => lnpayreq.decode(paymentRequest), /Invalid payment_hash length/)
+  t.end()
+})
+
+tape('decode rejects other fixed-length tags with the wrong number of words', (t) => {
+  const paymentHash = '0001020304050607080900010203040506070809000102030405060708090102'
+  const shortHex = new Array(31).fill(0).map((_, index) => index.toString(16).padStart(2, '0')).join('')
+  const encoded = {
+    payment_secret: lnpayreq.sign(lnpayreq.encode({
+      timestamp: 1496314658,
+      tags: [
+        { tagName: 'payment_hash', data: paymentHash },
+        { tagName: 'payment_secret', data: shortHex }
+      ]
+    }), fixtures.privateKey),
+    purpose_commit_hash: lnpayreq.sign(lnpayreq.encode({
+      timestamp: 1496314658,
+      tags: [
+        { tagName: 'payment_hash', data: paymentHash },
+        { tagName: 'purpose_commit_hash', data: shortHex }
+      ]
+    }), fixtures.privateKey)
+  }
+
+  t.throws(() => lnpayreq.decode(encoded.payment_secret.paymentRequest), /Invalid payment_secret length/)
+  t.throws(() => lnpayreq.decode(encoded.purpose_commit_hash.paymentRequest), /Invalid purpose_commit_hash length/)
+  t.end()
+})
+
+tape('decode skips a fallback address with an unknown version', (t) => {
+  const paymentRequest = 'lnbc1u1pvjluezpp53q3t6r0z3h7una2ql6furrla56w3rq4pjy6yrpyunjtvauvntjmsfpp5qqgjyv6y24n80zye42aueh0wluqpzg3nk5apjvj0pzpv4l4u09u0x80hhdkd5j2cptd3qdqgl0ztf9m6wgnsd68km0d3kgfnja98nvhhg37p2ftw828yw6nwyefqvt4llagusfcpzk3fak'
+  const decoded = lnpayreq.decode(paymentRequest)
+
+  t.same(decoded.tags.filter(tag => tag.tagName === 'fallback_address'), [])
+  t.same(decoded.tagsObject.fallback_address, undefined)
+  t.end()
+})

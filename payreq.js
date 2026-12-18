@@ -111,12 +111,21 @@ const TAGENCODERS = {
   feature_bits: featureBitsEncoder
 }
 
+function fixedWordsParser (tagName, expectedWords) {
+  return (words) => {
+    if (words.length !== expectedWords) {
+      throw new Error('Invalid ' + tagName + ' length')
+    }
+    return wordsToBuffer(words, true).toString('hex')
+  }
+}
+
 const TAGPARSERS = {
-  1: (words) => wordsToBuffer(words, true).toString('hex'), // 256 bits
-  16: (words) => wordsToBuffer(words, true).toString('hex'), // 256 bits
+  1: fixedWordsParser('payment_hash', 52), // 256 bits
+  16: fixedWordsParser('payment_secret', 52), // 256 bits
   13: (words) => wordsToBuffer(words, true).toString('utf8'), // string variable length
-  19: (words) => wordsToBuffer(words, true).toString('hex'), // 264 bits
-  23: (words) => wordsToBuffer(words, true).toString('hex'), // 256 bits
+  19: fixedWordsParser('payee_node_key', 53), // 264 bits
+  23: fixedWordsParser('purpose_commit_hash', 52), // 256 bits
   6: wordsToIntBE, // default: 3600 (1 hour)
   24: wordsToIntBE, // default: 9
   9: fallbackAddressParser,
@@ -235,6 +244,8 @@ function fallbackAddressParser (words, network) {
     case 1:
       address = bitcoinjsAddress.toBech32(addressHash, version, network.bech32)
       break
+    default:
+      return null
   }
 
   return {
@@ -962,10 +973,13 @@ function decode (paymentRequest, network) {
     words = words.slice(tagLength)
 
     // See: parsers for more comments
-    tags.push({
-      tagName,
-      data: parser(tagWords, coinNetwork) // only fallback address needs coinNetwork
-    })
+    const data = parser(tagWords, coinNetwork) // only fallback address needs coinNetwork
+    if (data !== null) {
+      tags.push({
+        tagName,
+        data
+      })
+    }
   }
 
   let timeExpireDate, timeExpireDateString
